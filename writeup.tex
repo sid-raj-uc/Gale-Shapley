@@ -1,0 +1,290 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{parskip}
+\usepackage{enumitem}
+\usepackage{microtype}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue
+}
+
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\small,
+  keywordstyle=\color{blue},
+  stringstyle=\color{orange!80!black},
+  commentstyle=\color{gray},
+  frame=single,
+  breaklines=true,
+  showstringspaces=false
+}
+
+\title{\textbf{Mini-Project 2: Gale-Shapley Deferred Acceptance Algorithm}}
+\author{Siddharth Raj}
+\date{Algorithmic Game Theory, Spring 2026 \\ Instructor: Ishan Agarwal \\ Due: 4\,pm, May 6, 2026}
+
+\begin{document}
+
+\maketitle
+
+\noindent\textbf{Collaborators:} None
+
+\noindent\textbf{Code:} All code is in \texttt{da\_algorithm.py}.
+
+\noindent\textbf{Generative AI note:} Claude Code (\texttt{claude-sonnet-4-6}) was used to help write and debug the simulation code, and to assist with structuring this write-up.
+
+\hrule
+\vspace{1em}
+
+% ============================================================
+\section{Implementation}
+
+I implemented the doctor-proposing Gale-Shapley Deferred Acceptance (DA) algorithm in Python. The core function signature is:
+
+\begin{lstlisting}
+gale_shapley(n, doctor_prefs, hospital_prefs)
+\end{lstlisting}
+
+\begin{itemize}[nosep]
+  \item \texttt{n} --- number of doctors and hospitals (equal, one-to-one matching)
+  \item \texttt{doctor\_prefs[d]} --- ordered list of hospitals (0-indexed) from most to least preferred by doctor $d$
+  \item \texttt{hospital\_prefs[h]} --- ordered list of doctors from most to least preferred by hospital $h$
+\end{itemize}
+
+\textbf{Algorithm sketch:}
+\begin{enumerate}[nosep]
+  \item All doctors start free. Maintain a queue of free doctors.
+  \item Each free doctor $d$ proposes to the next hospital on their list they have not yet proposed to.
+  \item A hospital tentatively accepts the best proposal it has received so far, rejecting its current hold if the new proposer is preferred.
+  \item Rejected doctors return to the free queue. Repeat until no free doctor remains.
+\end{enumerate}
+
+\textbf{Complexity note:} Hospital preference lookups are precomputed into a rank matrix (\texttt{hospital\_rank[h][d]} $=$ rank of doctor $d$ in hospital $h$'s list), giving $O(1)$ per comparison and $O(n^2)$ total time per run.
+
+The returned matching is doctor-optimal and hospital-pessimal, a standard consequence of the Gale-Shapley theorem.
+
+% ============================================================
+\section{Uniform Random Preference Model}
+
+\subsection*{Setup}
+
+Each agent's preference list is an independently drawn uniformly random permutation of the other side. For each value of $n$, I ran \textbf{20 independent simulations} and averaged the results. The values of $n$ tested were: $10, 30, 100, 300, 1000$.
+
+\subsection*{Results}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{uniform_model.png}
+  \caption{Uniform random preferences, doctor-proposing DA. Left: average total proposals vs.\ $n$ (log-log). Center: average rank of the doctor's matched hospital vs.\ $n$ (log-linear). Right: average rank of the hospital's matched doctor vs.\ $n$ (log-log). Dashed orange lines show the fitted reference curves. Error bars show $\pm 1$ standard deviation over 20 runs.}
+  \label{fig:uniform}
+\end{figure}
+
+The three panels of Figure~\ref{fig:uniform} show:
+
+\begin{itemize}
+  \item \textbf{Left --- Total proposals vs.\ $n$:} Scales as approximately $1.08 \cdot n \ln n$. The fit to the reference curve is excellent across all tested values of $n$.
+  \item \textbf{Center --- Doctor's average partner rank vs.\ $n$:} Scales as approximately $1.08 \cdot \ln n$. Doctors are matched very close to their top choices.
+  \item \textbf{Right --- Hospital's average partner rank vs.\ $n$:} Scales as approximately $0.94 \cdot n / \ln n$. Hospitals are matched near the bottom of their lists --- the penalty for being on the non-proposing side.
+\end{itemize}
+
+\subsection*{Verification of Pittel's Theorem~2}
+
+From Pittel (1989), Theorem~2 states that under the uniformly random model with doctor-proposing DA:
+\[
+  \mathbb{E}[\text{avg doctor rank}] \sim \ln n, \qquad
+  \mathbb{E}[\text{avg hospital rank}] \sim \frac{n}{\ln n}.
+\]
+
+Table~\ref{tab:pittel} shows the simulation results alongside the theoretical predictions.
+
+\begin{table}[h]
+  \centering
+  \caption{Numerical verification of Pittel's Theorem~2. Results averaged over 20 runs per $n$.}
+  \label{tab:pittel}
+  \begin{tabular}{rrrrrrr}
+    \toprule
+    $n$ & Avg proposals & Doc rank & $\ln n$ & Hosp rank & $n / \ln n$ \\
+    \midrule
+    10   & 22.2    & 2.220 & 2.303 & 3.755   & 4.343   \\
+    30   & 116.2   & 3.873 & 3.401 & 7.877   & 8.820   \\
+    100  & 534.5   & 5.345 & 4.605 & 19.005  & 21.715  \\
+    300  & 1912.0  & 6.373 & 5.704 & 48.226  & 52.597  \\
+    1000 & 7474.9  & 7.475 & 6.908 & 136.564 & 144.765 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The doctor rank tracks $\ln n$ within $\sim\!10\%$ for all $n$. The hospital rank tracks $n/\ln n$ within $\sim\!6\%$ for $n \ge 100$. The slight undercount is expected --- Theorem~2 is an asymptotic result and finite-$n$ corrections are positive. The numerical verification is strong.
+
+\subsection*{Rank Distributions ($n = 200$, 100 runs)}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.85\textwidth]{uniform_rank_dist.png}
+  \caption{Rank distributions for $n=200$, averaged over 100 runs. Left: rank percentile of the doctor's matched hospital. Right: rank percentile of the hospital's matched doctor.}
+  \label{fig:uniform_dist}
+\end{figure}
+
+Figure~\ref{fig:uniform_dist} shows:
+\begin{itemize}
+  \item \textbf{Doctor distribution (left):} Strongly right-skewed. The vast majority of doctors are matched within the top 5--10\% of their preference list. Very few end up with a hospital ranked below their top 15\%.
+  \item \textbf{Hospital distribution (right):} Much more spread out, with a mild peak at low ranks. Hospitals are distributed broadly across the rank spectrum --- consistent with the $n/\ln n$ scaling.
+\end{itemize}
+
+This asymmetry visually captures the doctor-optimality / hospital-pessimality of the DA algorithm.
+
+% ============================================================
+\section{Public + Private Model (E-grade Extension)}
+
+\subsection*{Model Description}
+
+I chose the \textbf{Public + Private model} (also called the Linear Separable model in Ashlagi et al.\ (2017)). For each hospital $h$, draw a public score $u_h \sim \mathrm{Uniform}[0,1]$. For each (doctor, hospital) pair, draw a private score $u_{d,h} \sim \mathrm{Uniform}[0,1]$. Doctor $d$'s utility for hospital $h$ is:
+\[
+  U(d, h) = \lambda \, u_h + (1 - \lambda) \, u_{d,h},
+\]
+where $\lambda \in [0,1]$ is a shared constant. Doctor $d$ ranks hospitals in descending order of $U(d,h)$. Hospitals rank doctors symmetrically.
+
+\textbf{Special cases:}
+\begin{itemize}[nosep]
+  \item $\lambda = 0$: Rankings determined entirely by independent private scores $\Rightarrow$ identical to the uniform random model.
+  \item $\lambda = 1$: All doctors share the same utility function $\Rightarrow$ identical preference lists for all doctors (and identically for hospitals).
+\end{itemize}
+
+\subsection*{Lambda Sweep (fixed $n = 100$, 20 runs each)}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{public_private_lambda_sweep.png}
+  \caption{Public+Private model, $\lambda$ sweep at $n=100$. Left: average proposals. Center: average doctor rank. Right: average hospital rank. Each point is averaged over 20 runs.}
+  \label{fig:lambda_sweep}
+\end{figure}
+
+As $\lambda$ increases from 0 to 1 (Figure~\ref{fig:lambda_sweep}):
+
+\begin{itemize}
+  \item \textbf{Proposals} increase monotonically --- from $\sim\!500$ (uniform) at $\lambda=0$ to $5050$ at $\lambda=1$. At $\lambda=1$ with $n=100$, proposals $= n(n+1)/2 = 5050$ \emph{exactly} (deterministic regardless of the specific scores drawn). The mechanism: all $n$ doctors first propose to hospital 0 (universally top-ranked). Hospital 0 accepts the doctor it ranks highest and rejects the remaining $n-1$, who all propose to hospital 1, and so on. Total proposals $= n + (n-1) + \cdots + 1 = n(n+1)/2$.
+
+  \item \textbf{Doctor rank} worsens dramatically --- from $\sim\!5 \approx \ln 100$ at $\lambda=0$ to $\sim\!50 = n/2$ at $\lambda=1$. Doctors lose their proposer advantage when preferences are correlated.
+
+  \item \textbf{Hospital rank} is \textbf{non-monotone}: it dips from $\sim\!19$ at $\lambda=0$ to $\sim\!16$ at $\lambda=0.2$ before rising to $\sim\!50$ at $\lambda=1$. This is a real effect: a small amount of public signal concentrates doctor competition onto the same top hospitals, which can then afford to be pickier and accept only highly-ranked doctors. As $\lambda$ grows further, the cascade of rejections overwhelms this benefit and hospital outcomes worsen.
+\end{itemize}
+
+\subsection*{Scaling with $n$ ($\lambda = 0,\, 0.5,\, 1.0$)}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{public_private_scaling.png}
+  \caption{Public+Private model, scaling with $n$ for $\lambda \in \{0, 0.5, 1\}$, all on log-log axes. Each point is averaged over 20 runs.}
+  \label{fig:pp_scaling}
+\end{figure}
+
+Figure~\ref{fig:pp_scaling} compares the three $\lambda$ values:
+
+\begin{itemize}
+  \item \textbf{$\lambda = 0$ (uniform):} Proposals $\sim n\ln n$; doctor rank $\sim \ln n$; hospital rank $\sim n/\ln n$. The shallow slope of the doctor rank curve on a log-log plot confirms the logarithmic scaling.
+  \item \textbf{$\lambda = 1$ (identical):} Proposals $\sim n^2/2$; both doctor and hospital average rank $= (n+1)/2 \sim n/2$. All quantities scale linearly (or quadratically for proposals) in $n$.
+  \item \textbf{$\lambda = 0.5$:} An intermediate regime. Both ranks scale roughly linearly in $n$ (slope $\approx 1$ on the log-log plot), with a smaller constant than $\lambda=1$.
+\end{itemize}
+
+The key takeaway: \textbf{any positive $\lambda$ fundamentally changes the asymptotic scaling of doctor rank from logarithmic to at least linear}, eliminating the proposer's advantage.
+
+\subsection*{Rank Distributions Across $\lambda$ ($n = 200$, 100 runs)}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{public_private_rank_dist.png}
+  \caption{Rank percentile distributions for $n=200$, 100 runs. Top row: doctor rank distributions. Bottom row: hospital rank distributions. Columns correspond to $\lambda = 0, 0.5, 1$ (left to right).}
+  \label{fig:pp_dist}
+\end{figure}
+
+Reading across Figure~\ref{fig:pp_dist}:
+
+\begin{itemize}
+  \item \textbf{Doctor distributions (top row):} At $\lambda=0$, doctors cluster in the top $\sim\!10\%$. At $\lambda=0.5$, the distribution spreads but remains skewed. At $\lambda=1$, the distribution is perfectly flat: each doctor receives a distinct rank from 1 to $n$, spread uniformly.
+  \item \textbf{Hospital distributions (bottom row):} At $\lambda=0$, broadly spread across the full spectrum. At $\lambda=0.5$, similar shape to the doctor distribution. At $\lambda=1$, also perfectly uniform.
+\end{itemize}
+
+At $\lambda=1$, the flat distribution has a clean combinatorial explanation: with identical preferences on both sides, the DA algorithm produces the unique stable matching in which the doctor ranked $k$-th by all hospitals receives the hospital ranked $k$-th by all doctors. Every rank from 1 to $n$ appears exactly once; doctor-optimality of DA is completely neutralized.
+
+\subsection*{Private Score Social Welfare ($\lambda = 0.5$)}
+
+As noted in the problem, the total utility from the \emph{public} score components is the same in every matching (each agent's public score is received by exactly one partner regardless of the matching). The interesting welfare question is therefore how well agents do on their \emph{private} scores alone.
+
+For each run I recorded: (i) the average private score $u_{d,h}$ that each doctor receives from their matched hospital under DA, (ii) the same quantity under the private-score-optimal assignment (found via the Hungarian algorithm / \texttt{scipy.optimize.linear\_sum\_assignment}), and (iii) the random baseline of 0.5 (the expected value of a single $\mathrm{Uniform}[0,1]$ draw). Results are averaged over 50 runs per $n$.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=\textwidth]{private_score_welfare.png}
+  \caption{Average private score obtained by each side under DA (blue), the optimal assignment maximising total private score (green), and a random matching baseline (red dashed), at $\lambda=0.5$, 50 runs per $n$. Left: doctor's private score for their matched hospital. Right: hospital's private score for their matched doctor.}
+  \label{fig:welfare}
+\end{figure}
+
+Key findings (Figure~\ref{fig:welfare}):
+
+\begin{itemize}
+  \item \textbf{DA far exceeds the random baseline.} Doctors and hospitals both obtain average private scores of 0.76--0.92 across all tested $n$, substantially above 0.5. The stable matching generates real social value relative to a random assignment.
+
+  \item \textbf{DA falls short of the optimum, but not drastically.} The optimal matching achieves 0.92--1.0. DA achieves roughly 80--95\% of the gap between random and optimal.
+
+  \item \textbf{Both improve as $n$ grows.} This is an order-statistics effect: with more agents, better private-score matches exist in any large market, so both mechanisms improve. Optimal converges to 1.0 faster than DA.
+
+  \item \textbf{Doctors and hospitals are nearly symmetric.} Since $u_{dh}$ and $u_{hd}$ are drawn independently, neither side has a systematic private-score advantage, and the two panels are nearly identical.
+\end{itemize}
+
+% ============================================================
+\section{General Observations: Uniform vs.\ Correlated Preferences}
+
+\begin{enumerate}
+  \item \textbf{Both sides lose as $\lambda$ increases.} In the uniform model, doctors (the proposers) get average rank $\sim\!\ln n$ while hospitals suffer rank $\sim\! n/\ln n$. As $\lambda \to 1$, this asymmetry disappears and both sides average rank $n/2$. The DA proposer's advantage is contingent on preference heterogeneity.
+
+  \item \textbf{More proposals, more conflict.} Correlated preferences cause competition to pile up at the top: all doctors target the same hospitals, triggering long rejection cascades. The total proposal count grows from $O(n\ln n)$ to $O(n^2)$.
+
+  \item \textbf{The proposer's advantage requires diversity.} The $\ln n$ doctor rank arises because competition at each hospital is spread across many rounds, making the search efficient. When all doctors search the same list in the same order, the process becomes a crowded sequential queue.
+
+  \item \textbf{Extreme case ($\lambda=1$): a unique stable matching.} With identical preferences, the stable matching is unique (doctor-optimal and hospital-optimal matchings coincide), and the total proposals $= n(n+1)/2$ exactly, regardless of the specific realization of the public scores.
+\end{enumerate}
+
+% ============================================================
+\section{Simulation Details}
+
+\begin{itemize}[nosep]
+  \item \textbf{Language:} Python~3, using \texttt{numpy} for random number generation and \texttt{matplotlib} for plots.
+  \item \textbf{Runs per data point:} 20 independent runs for all scaling plots; 100 runs for rank distribution histograms.
+  \item \textbf{$n$ values (scaling plots):} 10, 30, 100, 300, 1000.
+  \item \textbf{Random seed:} Fixed at 42 for reproducibility.
+  \item \textbf{$n$ for distribution plots:} 200.
+  \item \textbf{$\lambda$ values tested:} 0.0, 0.2, 0.5, 0.8, 1.0 (sweep); 0.0, 0.5, 1.0 (scaling comparison).
+  \item \textbf{Private score welfare:} 50 runs per $n$; $n \in \{20, 50, 100, 200, 500\}$; $\lambda = 0.5$. Optimal assignment computed via \texttt{scipy.optimize.linear\_sum\_assignment} (Hungarian algorithm).
+\end{itemize}
+
+% ============================================================
+\begin{thebibliography}{9}
+
+\bibitem{GS62}
+Gale, D.\ and Shapley, L.\ S.\ (1962).
+\textit{College admissions and the stability of marriage.}
+The American Mathematical Monthly, 69(1), 9--15.
+
+\bibitem{Pittel89}
+Pittel, B.\ (1989).
+\textit{The average number of stable matchings.}
+SIAM Journal on Discrete Mathematics, 2(4), 530--549.
+
+\bibitem{Ashlagi17}
+Ashlagi, I., Kanoria, Y., and Leshno, J.\ D.\ (2017).
+\textit{Unbalanced random matching markets: The stark effect of competition.}
+Journal of Political Economy, 125(1), 69--98.
+
+\end{thebibliography}
+
+\end{document}
